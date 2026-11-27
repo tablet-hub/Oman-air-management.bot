@@ -1858,11 +1858,11 @@ async def robloxpanel(interaction: discord.Interaction):
         return await interaction.response.send_message("Only server administrators can publish this panel.", ephemeral=True)
     embed = discord.Embed(
         title="✈️ Oman Air | Roblox Member Verification",
-        description=("Welcome aboard! Check your Roblox username to unlock the Oman Air community.\\n\\n"
-                     "**How it works**\\n"
-                     "1. Press **Verify Roblox Account** and enter your Roblox username.\\n"
-                     "2. The bot checks Roblox to see whether that username exists.\\n"
-                     "3. If found, the bot saves the account details, grants **VERIFIED**, and updates your nickname.\\n\\n"
+        description=("Welcome aboard! Check your Roblox username to unlock the Oman Air community.\n\n"
+                     "**How it works**\n"
+                     "1. Press **Verify Roblox Account** and enter your Roblox username.\n"
+                     "2. The bot checks Roblox to see whether that username exists.\n"
+                     "3. If found, the bot saves the account details, grants **VERIFIED**, and updates your nickname.\n\n"
                      "**Note:** this is an account-existence check only. It does not prove account ownership."),
         color=discord.Color.from_rgb(0, 45, 90)
     )
