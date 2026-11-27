@@ -30,9 +30,8 @@ gemini_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 CHAT_HISTORY = {}
 
 # Add consistent Oman Air branding to every message sent by the bot.
-BRAND_SIGNATURE = "Oman Air • A world of possibilities • a oneworld partner"
-OMAN_AIR_LOGO_URL = "https://commons.wikimedia.org/wiki/Special:FilePath/Oman_Air_logo.png"
-ONEWORLD_LOGO_URL = "https://commons.wikimedia.org/wiki/Special:FilePath/Oneworld_logo.svg"
+BRAND_SIGNATURE = "Oman Air • a VIAA recognised airline"
+VIAA_LOGO_URL = "https://raw.githubusercontent.com/tablet-hub/Oman-air-management.bot/main/viaa_logo.svg"
 
 def _brand_message_kwargs(kwargs):
     kwargs = dict(kwargs)
@@ -41,14 +40,14 @@ def _brand_message_kwargs(kwargs):
         kwargs["content"] = content + "\n\n" + BRAND_SIGNATURE
     embed = kwargs.get("embed")
     if isinstance(embed, discord.Embed):
-        embed.set_footer(text="Oman Air", icon_url=OMAN_AIR_LOGO_URL)
-        embed.set_author(name="A oneworld partner", icon_url=ONEWORLD_LOGO_URL)
+        embed.set_footer(text="Oman Air • a VIAA recognised airline", icon_url=VIAA_LOGO_URL)
+        embed.set_author(name="a VIAA recognised airline", icon_url=VIAA_LOGO_URL)
     embeds = kwargs.get("embeds")
     if embeds:
         for item in embeds:
             if isinstance(item, discord.Embed):
-                item.set_footer(text="Oman Air", icon_url=OMAN_AIR_LOGO_URL)
-                item.set_author(name="A oneworld partner", icon_url=ONEWORLD_LOGO_URL)
+                item.set_footer(text="Oman Air • a VIAA recognised airline", icon_url=VIAA_LOGO_URL)
+                item.set_author(name="a VIAA recognised airline", icon_url=VIAA_LOGO_URL)
     return kwargs
 
 _original_messageable_send = discord.abc.Messageable.send
