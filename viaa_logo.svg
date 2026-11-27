@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="296" height="296" viewBox="0 0 296 296">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6c83a4"/><stop offset=".52" stop-color="#d18a9e"/><stop offset="1" stop-color="#f4bd85"/></linearGradient>
+ <clipPath id="r"><rect x="8" y="8" width="280" height="280" rx="74"/></clipPath>
+</defs>
+<g clip-path="url(#r)">
+ <rect width="296" height="296" fill="#25212c"/>
+ <rect x="8" y="8" width="280" height="280" fill="url(#sky)"/>
+ <circle cx="70" cy="177" r="60" fill="#f6b17b" opacity=".48"/>
+ <path d="M0 224 Q60 186 112 226 T220 216 T320 224 V310 H0Z" fill="#51465a" opacity=".7"/>
+ <path d="M20 296V190h26v106M48 296V218h32v78M214 296V205h24v91M242 296V230h36v66" fill="#4b4256" opacity=".8"/>
+ <path d="M28 296 Q38 235 22 174 M22 197 Q-2 176 3 154 Q26 162 22 197 M25 215 Q53 184 58 164 Q31 170 25 215" fill="none" stroke="#302b39" stroke-width="8" stroke-linecap="round"/>
+ <path d="M270 296 Q260 225 281 160 M277 190 Q300 169 294 146 Q272 157 277 190" fill="none" stroke="#302b39" stroke-width="8" stroke-linecap="round"/>
+ <text x="148" y="174" text-anchor="middle" font-family="Arial,sans-serif" font-size="70" font-weight="800" fill="#fff" letter-spacing="-3">VIAA</text>
+ <path d="M88 191h120" stroke="#fff" stroke-width="5" opacity=".9"/>
+ <text x="148" y="218" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#fff" letter-spacing="4">AIRLINE ALLIANCE</text>
+</g>
+<rect x="8" y="8" width="280" height="280" rx="74" fill="none" stroke="#282330" stroke-width="10"/>
+</svg>
