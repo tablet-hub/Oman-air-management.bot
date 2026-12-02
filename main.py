@@ -31,7 +31,8 @@ CHAT_HISTORY = {}
 
 # Add consistent Oman Air branding to every message sent by the bot.
 BRAND_SIGNATURE = "Oman Air • a VIAA recognised airline"
-VIAA_LOGO_URL = "https://raw.githubusercontent.com/tablet-hub/Oman-air-management.bot/main/viaa_logo.svg"
+VIAA_LOGO_URL = "https://cdn.discordapp.com/icons/1555244145113571328/da6aadbaea74e2214000aef9fa19fd66.webp?size=1024"
+OMAN_AIR_LOGO_URL = "https://cdn.discordapp.com/icons/1552773061894348952/6bf70aebb58b59fa57ee5db56acaa653.webp?size=1024"
 
 def _brand_message_kwargs(kwargs):
     kwargs = dict(kwargs)
@@ -40,13 +41,13 @@ def _brand_message_kwargs(kwargs):
         kwargs["content"] = content + "\n\n" + BRAND_SIGNATURE
     embed = kwargs.get("embed")
     if isinstance(embed, discord.Embed):
-        embed.set_footer(text="Oman Air • a VIAA recognised airline", icon_url=VIAA_LOGO_URL)
+        embed.set_footer(text="Oman Air • a VIAA recognised airline", icon_url=OMAN_AIR_LOGO_URL)
         embed.set_author(name="a VIAA recognised airline", icon_url=VIAA_LOGO_URL)
     embeds = kwargs.get("embeds")
     if embeds:
         for item in embeds:
             if isinstance(item, discord.Embed):
-                item.set_footer(text="Oman Air • a VIAA recognised airline", icon_url=VIAA_LOGO_URL)
+                item.set_footer(text="Oman Air • a VIAA recognised airline", icon_url=OMAN_AIR_LOGO_URL)
                 item.set_author(name="a VIAA recognised airline", icon_url=VIAA_LOGO_URL)
     return kwargs
 
