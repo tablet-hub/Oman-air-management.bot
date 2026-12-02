@@ -2771,8 +2771,11 @@ async def setup_hook_with_views():
     for guild_id in (STAFF_GUILD_ID, MAIN_GUILD_ID):
         guild = discord.Object(id=guild_id)
         bot.tree.copy_global_to(guild=guild)
+        local_names = sorted(command.name for command in bot.tree.get_commands())
+        log.info("Registered slash commands before sync: %s", local_names)
         synced = await bot.tree.sync(guild=guild)
-        log.info("Synced %d commands to guild %s", len(synced), guild_id)
+        synced_names = sorted(command.name for command in synced)
+        log.info("Synced %d commands to guild %s: %s", len(synced), guild_id, synced_names)
     await setup_views()
 bot.setup_hook = setup_hook_with_views
 
