@@ -83,6 +83,212 @@ intents = discord.Intents.default()
 intents.members = True  # Required to receive member-join events.
 bot = commands.Bot(command_prefix="!", intents=intents)
 
+
+# ---------------- OMAN AIR MUSIC LIBRARY ----------------
+# Uploaded audio is stored on the host's persistent disk. Set MUSIC_STORAGE_DIR
+# to the persistent-storage mount path in the hosting panel.
+MUSIC_DIR = Path(os.getenv("MUSIC_STORAGE_DIR", "music_library"))
+MUSIC_DB = Path(os.getenv("MUSIC_DB_PATH", "music_library.json"))
+MUSIC_MAX_BYTES = 20 * 1024 * 1024
+MUSIC_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
+FFMPEG_EXECUTABLE = os.getenv("FFMPEG_PATH", "ffmpeg")
+music_queues = {}
+music_now_playing = {}
+music_locks = {}
+
+def music_load():
+    try:
+        data = json.loads(MUSIC_DB.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return {}
+
+def music_save(data):
+    MUSIC_DB.parent.mkdir(parents=True, exist_ok=True)
+    temp = MUSIC_DB.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    temp.replace(MUSIC_DB)
+
+def music_is_staff(interaction):
+    if not interaction.guild or not isinstance(interaction.user, discord.Member):
+        return False
+    cfg = guild_data(interaction.guild.id)
+    return interaction.user.guild_permissions.administrator or staff_member(interaction.user, cfg)
+
+def music_guild_library(guild_id):
+    data = music_load()
+    return data.setdefault(str(guild_id), {})
+
+def music_lock(guild_id):
+    return music_locks.setdefault(guild_id, asyncio.Lock())
+
+def music_track_path(guild_id, filename):
+    return MUSIC_DIR / str(guild_id) / filename
+
+async def music_start_next(guild):
+    async with music_lock(guild.id):
+        queue = music_queues.setdefault(guild.id, [])
+        voice = guild.voice_client
+        if not voice or voice.is_playing() or voice.is_paused() or not queue:
+            return
+        track = queue.pop(0)
+        path = music_track_path(guild.id, track["filename"])
+        if not path.is_file():
+            music_now_playing.pop(guild.id, None)
+            asyncio.create_task(music_start_next(guild))
+            return
+        source = discord.FFmpegPCMAudio(
+            str(path), executable=FFMPEG_EXECUTABLE,
+            before_options="-nostdin", options="-vn"
+        )
+        music_now_playing[guild.id] = track
+        def after_play(error):
+            if error:
+                log.error("Music playback error in guild %s: %s", guild.id, error)
+            music_now_playing.pop(guild.id, None)
+            future = asyncio.run_coroutine_threadsafe(music_start_next(guild), bot.loop)
+            try:
+                future.result(timeout=10)
+            except Exception:
+                log.exception("Could not advance music queue")
+        voice.play(source, after=after_play)
+
+@bot.tree.command(name="music_upload", description="Staff: add an audio file to the Oman Air music library")
+@app_commands.describe(file="Audio file (MP3, WAV, OGG, FLAC or M4A)", title="Name to show in the music library")
+async def music_upload(interaction: discord.Interaction, file: discord.Attachment, title: str):
+    if not music_is_staff(interaction):
+        return await interaction.response.send_message("Only configured staff or administrators can upload music.", ephemeral=True)
+    extension = Path(file.filename).suffix.lower()
+    if extension not in MUSIC_EXTENSIONS or (file.content_type and not file.content_type.startswith("audio/")):
+        return await interaction.response.send_message("Unsupported file. Upload an MP3, WAV, OGG, FLAC or M4A audio file.", ephemeral=True)
+    if file.size > MUSIC_MAX_BYTES:
+        return await interaction.response.send_message("That file is too large. The music library limit is 20 MB per track.", ephemeral=True)
+    title = title.strip()
+    if not title or len(title) > 80:
+        return await interaction.response.send_message("Enter a title between 1 and 80 characters.", ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    MUSIC_DIR.mkdir(parents=True, exist_ok=True)
+    folder = MUSIC_DIR / str(interaction.guild.id)
+    folder.mkdir(parents=True, exist_ok=True)
+    track_id = uuid.uuid4().hex[:10]
+    filename = track_id + extension
+    destination = folder / filename
+    try:
+        await file.save(destination)
+        data = music_load()
+        library = data.setdefault(str(interaction.guild.id), {})
+        library[track_id] = {
+            "id": track_id, "title": title, "filename": filename,
+            "uploaded_by": interaction.user.id, "uploaded_at": discord.utils.utcnow().isoformat(),
+            "size": file.size
+        }
+        music_save(data)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        log.exception("Music upload failed")
+        return await interaction.followup.send("I couldn't save that track. Check the host's persistent storage permissions.", ephemeral=True)
+    await interaction.followup.send(f"Saved **{title}** to the music library. Track ID: `{track_id}`.", ephemeral=True)
+
+@bot.tree.command(name="music_list", description="Show the saved Oman Air music library")
+async def music_list(interaction: discord.Interaction):
+    library = music_guild_library(interaction.guild.id) if interaction.guild else {}
+    tracks = list(library.values())
+    if not tracks:
+        return await interaction.response.send_message("The music library is empty. Staff can add tracks with /music_upload.", ephemeral=True)
+    lines = [f"**{i}. {t['title']}** · ID: `{t['id']}`" for i, t in enumerate(tracks[-20:], 1)]
+    embed = discord.Embed(title="🎵 Oman Air Music Library", description="\n".join(lines), color=discord.Color.from_rgb(0, 45, 90))
+    embed.set_footer(text="Only upload music you own or are licensed to use.")
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@bot.tree.command(name="play", description="Play a saved track in your voice channel")
+@app_commands.describe(track="Exact track title or track ID from /music_list")
+async def music_play(interaction: discord.Interaction, track: str):
+    if not interaction.guild:
+        return await interaction.response.send_message("Use this command in a server.", ephemeral=True)
+    member = interaction.user
+    if not isinstance(member, discord.Member) or not member.voice or not member.voice.channel:
+        return await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
+    library = music_guild_library(interaction.guild.id)
+    match = next((t for t in library.values() if t["id"].lower() == track.strip().lower() or t["title"].lower() == track.strip().lower()), None)
+    if not match:
+        return await interaction.response.send_message("Track not found. Use /music_list to see saved tracks.", ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    voice = interaction.guild.voice_client
+    try:
+        if voice and voice.channel != member.voice.channel:
+            await voice.move_to(member.voice.channel)
+        elif not voice:
+            voice = await member.voice.channel.connect()
+    except (discord.Forbidden, discord.ClientException, discord.HTTPException):
+        return await interaction.followup.send("I couldn't join your voice channel. Check the bot's Connect and Speak permissions.", ephemeral=True)
+    queue = music_queues.setdefault(interaction.guild.id, [])
+    queue.append(match)
+    if not voice.is_playing() and not voice.is_paused():
+        await music_start_next(interaction.guild)
+        await interaction.followup.send(f"▶️ Playing **{match['title']}**.", ephemeral=True)
+    else:
+        await interaction.followup.send(f"Added **{match['title']}** to the queue. Queue position: **{len(queue)}**.", ephemeral=True)
+
+@bot.tree.command(name="pause", description="Pause the current music")
+async def music_pause(interaction: discord.Interaction):
+    voice = interaction.guild.voice_client if interaction.guild else None
+    if voice and voice.is_playing():
+        voice.pause()
+        return await interaction.response.send_message("Music paused.", ephemeral=True)
+    await interaction.response.send_message("Nothing is currently playing.", ephemeral=True)
+
+@bot.tree.command(name="resume", description="Resume paused music")
+async def music_resume(interaction: discord.Interaction):
+    voice = interaction.guild.voice_client if interaction.guild else None
+    if voice and voice.is_paused():
+        voice.resume()
+        return await interaction.response.send_message("Music resumed.", ephemeral=True)
+    await interaction.response.send_message("Music is not paused.", ephemeral=True)
+
+@bot.tree.command(name="skip", description="Skip the current track")
+async def music_skip(interaction: discord.Interaction):
+    voice = interaction.guild.voice_client if interaction.guild else None
+    if voice and (voice.is_playing() or voice.is_paused()):
+        voice.stop()
+        return await interaction.response.send_message("Skipped the current track.", ephemeral=True)
+    await interaction.response.send_message("Nothing is currently playing.", ephemeral=True)
+
+@bot.tree.command(name="stop", description="Stop music and clear the queue")
+async def music_stop(interaction: discord.Interaction):
+    guild_id = interaction.guild.id if interaction.guild else None
+    voice = interaction.guild.voice_client if interaction.guild else None
+    if guild_id is not None:
+        music_queues[guild_id] = []
+    if voice and (voice.is_playing() or voice.is_paused()):
+        voice.stop()
+        await interaction.response.send_message("Music stopped and queue cleared.", ephemeral=True)
+    else:
+        await interaction.response.send_message("Queue cleared.", ephemeral=True)
+
+@bot.tree.command(name="queue", description="View the current music queue")
+async def music_queue(interaction: discord.Interaction):
+    if not interaction.guild:
+        return await interaction.response.send_message("Use this in a server.", ephemeral=True)
+    current = music_now_playing.get(interaction.guild.id)
+    queued = music_queues.get(interaction.guild.id, [])
+    lines = [f"**Now playing:** {current['title']}"] if current else []
+    lines.extend(f"**{i}.** {t['title']}" for i, t in enumerate(queued[:15], 1))
+    await interaction.response.send_message("\n".join(lines) or "The music queue is empty.", ephemeral=True)
+
+@bot.tree.command(name="leave", description="Disconnect the music bot from your voice channel")
+async def music_leave(interaction: discord.Interaction):
+    if not interaction.guild:
+        return await interaction.response.send_message("Use this in a server.", ephemeral=True)
+    guild_id = interaction.guild.id
+    music_queues[guild_id] = []
+    voice = interaction.guild.voice_client
+    if voice:
+        await voice.disconnect()
+        music_now_playing.pop(guild_id, None)
+        return await interaction.response.send_message("Disconnected from the voice channel.", ephemeral=True)
+    await interaction.response.send_message("The bot is not in a voice channel.", ephemeral=True)
+
+
 def load_data():
     try:
         return json.loads(DATA_PATH.read_text(encoding="utf-8"))
