@@ -200,34 +200,82 @@ async def music_list(interaction: discord.Interaction):
     embed.set_footer(text="Only upload music you own or are licensed to use.")
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
-@bot.tree.command(name="play", description="Play a saved track in your voice channel")
-@app_commands.describe(track="Exact track title or track ID from /music_list")
-async def music_play(interaction: discord.Interaction, track: str):
-    if not interaction.guild:
-        return await interaction.response.send_message("Use this command in a server.", ephemeral=True)
+async def music_play_selected(interaction: discord.Interaction, track: dict):
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    guild = interaction.guild
     member = interaction.user
-    if not isinstance(member, discord.Member) or not member.voice or not member.voice.channel:
-        return await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
-    library = music_guild_library(interaction.guild.id)
-    match = next((t for t in library.values() if t["id"].lower() == track.strip().lower() or t["title"].lower() == track.strip().lower()), None)
-    if not match:
-        return await interaction.response.send_message("Track not found. Use /music_list to see saved tracks.", ephemeral=True)
-    await interaction.response.defer(ephemeral=True)
-    voice = interaction.guild.voice_client
     try:
+        if not guild or not isinstance(member, discord.Member):
+            return await interaction.followup.send("Use this command in a server.", ephemeral=True)
+        if not member.voice or not member.voice.channel:
+            return await interaction.followup.send("Join a voice channel first, then choose a track.", ephemeral=True)
+
+        path = music_track_path(guild.id, track["filename"])
+        if not path.is_file():
+            return await interaction.followup.send("That audio file is missing from the music storage. Ask staff to upload it again.", ephemeral=True)
+
+        voice = guild.voice_client
         if voice and voice.channel != member.voice.channel:
             await voice.move_to(member.voice.channel)
         elif not voice:
             voice = await member.voice.channel.connect()
-    except (discord.Forbidden, discord.ClientException, discord.HTTPException):
-        return await interaction.followup.send("I couldn't join your voice channel. Check the bot's Connect and Speak permissions.", ephemeral=True)
-    queue = music_queues.setdefault(interaction.guild.id, [])
-    queue.append(match)
-    if not voice.is_playing() and not voice.is_paused():
-        await music_start_next(interaction.guild)
-        await interaction.followup.send(f"▶️ Playing **{match['title']}**.", ephemeral=True)
-    else:
-        await interaction.followup.send(f"Added **{match['title']}** to the queue. Queue position: **{len(queue)}**.", ephemeral=True)
+
+        queue = music_queues.setdefault(guild.id, [])
+        queue.append(track)
+        if not voice.is_playing() and not voice.is_paused():
+            await music_start_next(guild)
+            await interaction.followup.send(f"▶️ Starting **{track['title']}**.", ephemeral=True)
+        else:
+            await interaction.followup.send(f"Added **{track['title']}** to the queue. Queue position: **{len(queue)}**.", ephemeral=True)
+    except Exception as error:
+        log.exception("Could not play selected music track")
+        queue = music_queues.setdefault(guild.id, [])
+        queue[:] = [item for item in queue if item.get("id") != track.get("id")]
+        message = "Playback could not start. Check that PyNaCl is installed, FFmpeg is available, and the bot has Connect and Speak permissions."
+        if isinstance(error, discord.Forbidden):
+            message = "Discord denied voice access. Give the bot Connect and Speak permissions in your voice channel."
+        await interaction.followup.send(message, ephemeral=True)
+
+class MusicTrackSelect(discord.ui.Select):
+    def __init__(self, tracks):
+        options = [
+            discord.SelectOption(
+                label=track["title"][:100],
+                value=track["id"],
+                description=f"Track ID: {track['id']}"[:100]
+            )
+            for track in tracks[:25]
+        ]
+        super().__init__(placeholder="Choose a song from the music library…", min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        view = self.view
+        track = next((item for item in view.tracks if item["id"] == self.values[0]), None)
+        if not track:
+            return await interaction.response.send_message("That track is no longer in the library. Run /play again.", ephemeral=True)
+        await music_play_selected(interaction, track)
+
+class MusicLibraryView(discord.ui.View):
+    def __init__(self, tracks):
+        super().__init__(timeout=120)
+        self.tracks = tracks
+        self.add_item(MusicTrackSelect(tracks))
+
+@bot.tree.command(name="play", description="Choose a saved track and play it in your voice channel")
+async def music_play(interaction: discord.Interaction):
+    if not interaction.guild:
+        return await interaction.response.send_message("Use this command in a server.", ephemeral=True)
+    member = interaction.user
+    if not isinstance(member, discord.Member) or not member.voice or not member.voice.channel:
+        return await interaction.response.send_message("Join a voice channel first, then run /play.", ephemeral=True)
+    tracks = list(music_guild_library(interaction.guild.id).values())
+    if not tracks:
+        return await interaction.response.send_message("The music library is empty. Staff can add tracks with /music_upload.", ephemeral=True)
+    view = MusicLibraryView(tracks)
+    note = f"Select a track below. Showing the first {min(len(tracks), 25)} tracks."
+    if len(tracks) > 25:
+        note += " There are more than 25 tracks; only the first 25 are selectable in this menu."
+    await interaction.response.send_message(note, view=view, ephemeral=True)
 
 @bot.tree.command(name="pause", description="Pause the current music")
 async def music_pause(interaction: discord.Interaction):
