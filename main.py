@@ -87,8 +87,8 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 # ---------------- OMAN AIR MUSIC LIBRARY ----------------
 # Uploaded audio is stored on the host's persistent disk. Set MUSIC_STORAGE_DIR
 # to the persistent-storage mount path in the hosting panel.
-MUSIC_DIR = Path(os.getenv("MUSIC_STORAGE_DIR", "music_library"))
-MUSIC_DB = Path(os.getenv("MUSIC_DB_PATH", "music_library.json"))
+MUSIC_DIR = Path(os.getenv("MUSIC_STORAGE_DIR", "/data/music_library"))
+MUSIC_DB = Path(os.getenv("MUSIC_DB_PATH", "/data/music_library.json"))
 MUSIC_MAX_BYTES = 20 * 1024 * 1024
 MUSIC_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
 FFMPEG_EXECUTABLE = os.getenv("FFMPEG_PATH", "ffmpeg")
